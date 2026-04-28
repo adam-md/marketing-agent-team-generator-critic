@@ -7,6 +7,7 @@ Knowledge Base (RAG) using the 'documents' table.
 from __future__ import annotations
 
 import logging
+import asyncio
 from typing import Annotated, List, Optional
 
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
@@ -42,7 +43,7 @@ class ChatState(TypedDict):
 # Nodes
 # ---------------------------------------------------------------------------
 
-def router_node(state: ChatState) -> dict:
+async def router_node(state: ChatState) -> dict:
     """Classify user intent with conversation context."""
     messages = state["messages"]
     last_msg = str(messages[-1].content).lower()
@@ -59,7 +60,7 @@ def router_node(state: ChatState) -> dict:
         for m in messages[-3:-1]:
             role = "User" if isinstance(m, HumanMessage) else "AI"
             history_context += f"{role}: {m.content[:200]}\n"
-        '''
+        
         extraction_prompt = (
             "You are a strict intent classifier for a marketing platform.\n"
             "Classify user intent into one of two categories:\n"
@@ -67,7 +68,7 @@ def router_node(state: ChatState) -> dict:
             "2. 'chat': The user is asking a general question, seeking information, or just chatting.\n\n"
             
             "CRITICAL GUARDRAIL - READ CAREFULLY:\n"
-            "Do NOT route to 'campaign' just because the user mentions the words 'market' or 'marketing'.\n"
+            "Do NOT route to 'campaign' just because the user mentions the words 'write', 'market' or 'marketing'.\n"
             "If the user asks 'What are good marketing trends?' or 'Analyze this market', that is seeking information -> 'chat'.\n"
             "ONLY route to 'campaign' if the user is asking you to actively CREATE, DRAFT, or EDIT content.\n\n"
             
@@ -76,7 +77,8 @@ def router_node(state: ChatState) -> dict:
             f"CURRENT MESSAGE: \"{last_msg}\"\n\n"
             "Output ONLY the word 'campaign' or 'chat'."
         )
-        '''            
+                  
+        '''
         extraction_prompt = (
             "You are a sophisticated intent classifier for a marketing platform.\n"
             "Classify user intent into one of two categories:\n"
@@ -87,8 +89,9 @@ def router_node(state: ChatState) -> dict:
             f"CURRENT MESSAGE: \"{last_msg}\"\n\n"
             "Output ONLY the word 'campaign' or 'chat'."
         )
+        '''
         
-        resp = llm.invoke([{"role": "user", "content": extraction_prompt}])
+        resp = await llm.ainvoke([{"role": "user", "content": extraction_prompt}])
         intent = str(resp.content).strip().lower()
         return {"intent": "campaign" if "campaign" in intent else "chat"}
     except Exception as e:
@@ -98,7 +101,7 @@ def router_node(state: ChatState) -> dict:
         return {"intent": "chat"}
 
 
-def campaign_node(state: ChatState) -> dict:
+async def campaign_node(state: ChatState) -> dict:
     """Handoff to the Critic Graph for campaign generation (Multi-platform)."""
     # Import locally to avoid circular dependencies
     from .critic_graph import critic_graph
@@ -148,8 +151,8 @@ def campaign_node(state: ChatState) -> dict:
         
         try:
             # We are already in a worker thread (via asyncio.to_thread in run_chat_v2)
-            # so we can invoke the critic graph synchronously.
-            res = critic_graph.invoke(initial_critic_state)
+            # OR we are running in the async event loop (via astream_events)
+            res = await asyncio.to_thread(critic_graph.invoke, initial_critic_state)
             
             # Prioritize task_id (success) even if a node left an error key
             if res.get("task_id"):
@@ -180,7 +183,7 @@ def campaign_node(state: ChatState) -> dict:
     return {"messages": [AIMessage(content=response_test)]}
 
 
-def retrieve_node(state: ChatState) -> dict:
+async def retrieve_node(state: ChatState) -> dict:
 # ... (rest of search/assistant logic remains the same)
     """Retrieve context from Knowledge Base based on the last user message."""
     messages = state["messages"]
@@ -209,7 +212,7 @@ def retrieve_node(state: ChatState) -> dict:
         else:
             query = query.is_("thread_id", "null")
             
-        res = query.execute()
+        res = await asyncio.to_thread(query.execute)
         data = res.data
         
         if not data:
@@ -236,7 +239,7 @@ def retrieve_node(state: ChatState) -> dict:
         return {"context": "", "error": f"Retrieval failed: {e}"}
 
 
-def web_search_node(state: ChatState) -> dict:
+async def web_search_node(state: ChatState) -> dict:
     """Smart web search: distill query and fetch results if enabled."""
     if not state.get("use_web_search") or state.get("error"):
         return {"web_context": ""}
@@ -259,11 +262,11 @@ def web_search_node(state: ChatState) -> dict:
             f"User message: {last_user_message}"
         )
         
-        resp = llm.invoke([{"role": "user", "content": extraction_prompt}])
+        resp = await llm.ainvoke([{"role": "user", "content": extraction_prompt}])
         search_query = str(resp.content).strip(' "')
         
         client = TavilyClient(api_key=settings.TAVILY_API_KEY)
-        response = client.search(query=search_query, search_depth="basic", max_results=3)
+        response = await asyncio.to_thread(client.search, query=search_query, search_depth="basic", max_results=3)
         results = [res["content"] for res in response.get("results", [])]
         
         return {"web_context": "\n\n".join(results)}
@@ -272,7 +275,7 @@ def web_search_node(state: ChatState) -> dict:
         return {"web_context": ""}
 
 
-def assistant_node(state: ChatState) -> dict:
+async def assistant_node(state: ChatState) -> dict:
     """Generate a response using the context and message history."""
     if state.get("error"):
         return {"messages": [AIMessage(content=f"Error: {state['error']}")]}
@@ -295,7 +298,7 @@ def assistant_node(state: ChatState) -> dict:
     full_messages = [{"role": "system", "content": system_prompt}] + state["messages"]
     
     try:
-        response = llm.invoke(full_messages)
+        response = await llm.ainvoke(full_messages, config={"tags": ["assistant_llm"]})
         return {"messages": [response]}
     except Exception as e:
         logger.error(f"Chat assistant_node error: {e}")

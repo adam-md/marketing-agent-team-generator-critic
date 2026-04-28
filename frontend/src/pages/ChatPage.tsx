@@ -130,16 +130,58 @@ export default function ChatPage() {
         useWebSearch
       })
 
-      if (!currentThread) {
-        setCurrentThread(res.thread_id)
-        refreshThreads()
+      if (!res.ok) {
+        const errText = await res.text()
+        throw new Error(errText || "Request failed")
       }
+      if (!res.body) throw new Error("No response body")
 
-      setMessages(prev => [...prev, {
-        role: 'ai',
-        content: res.response,
-        created_at: new Date().toISOString()
-      }])
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let done = false
+      let isFirstChunk = true
+      let currentAiMsg = ""
+
+      while (!done) {
+        const { value, done: readerDone } = await reader.read()
+        done = readerDone
+        if (value) {
+          const chunk = decoder.decode(value, { stream: true })
+          const lines = chunk.split('\n')
+          
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6))
+                
+                if (data.thread_id && !currentThread) {
+                  setCurrentThread(data.thread_id)
+                  refreshThreads()
+                }
+
+                if (data.chunk) {
+                  if (isFirstChunk) {
+                    setLoading(false)
+                    isFirstChunk = false
+                  }
+                  currentAiMsg += data.chunk
+                  setMessages(prev => {
+                    const newMessages = [...prev]
+                    if (newMessages[newMessages.length - 1].role === 'ai') {
+                        newMessages[newMessages.length - 1].content = currentAiMsg
+                    } else {
+                        newMessages.push({ role: 'ai', content: currentAiMsg, created_at: new Date().toISOString() })
+                    }
+                    return newMessages
+                  })
+                }
+              } catch (e) {
+                // Ignore partial JSON parse errors
+              }
+            }
+          }
+        }
+      }
     } catch (e: any) {
       setMessages(prev => [...prev, {
         role: 'ai',
@@ -163,9 +205,27 @@ export default function ChatPage() {
       if (!threadId) {
         // Create an empty thread if none exists
         const res = await sendChatMessage({ message: "[Initial upload]", provider, useWebSearch: false })
-        threadId = res.thread_id
-        setCurrentThread(threadId)
-        refreshThreads()
+        if (!res.ok) throw new Error("Failed to initialize thread")
+        
+        const reader = res.body?.getReader()
+        const decoder = new TextDecoder()
+        if (reader) {
+          while (true) {
+            const { value, done } = await reader.read()
+            if (done) break
+            const chunk = decoder.decode(value, { stream: true })
+            const match = chunk.match(/"thread_id":\s*"([^"]+)"/)
+            if (match) {
+              threadId = match[1]
+              reader.cancel()
+              break
+            }
+          }
+        }
+        if (threadId) {
+            setCurrentThread(threadId)
+            refreshThreads()
+        }
       }
 
       await uploadThreadFile(threadId, file)

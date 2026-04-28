@@ -12,8 +12,10 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import re
+import json
 
 from ..auth import verify_token
 from ..database import get_supabase
@@ -386,30 +388,62 @@ async def chat_v2(request: ChatRequest, user=Depends(verify_token)):
         "content": request.message
     }).execute()
     
-    # 4. Run Graph
-    try:
-        final = await run_chat_v2(
-            workspace_id=workspace_id,
-            user_id=user.id,
-            thread_id=thread_id,
-            messages=messages,
-            provider=request.provider,
-            use_web_search=request.use_web_search
-        )
-    except Exception as e:
-        logger.error(f"Chat execution failed: {e}")
-        raise HTTPException(status_code=500, detail="Chat processing failed")
+    # 4. Graph Execution & Streaming
+    async def generate_response():
+        # First yield the thread_id
+        yield f"data: {json.dumps({'thread_id': thread_id})}\n\n"
         
-    ai_response = final["messages"][-1].content
-    
-    # 5. Save AI Message
-    supabase.table("chat_messages").insert({
-        "thread_id": thread_id,
-        "role": "ai",
-        "content": ai_response
-    }).execute()
-    
-    return {"thread_id": thread_id, "response": ai_response}
+        initial_state = {
+            "messages": messages,
+            "workspace_id": workspace_id,
+            "user_id": user.id,
+            "thread_id": thread_id,
+            "use_web_search": request.use_web_search,
+            "provider": request.provider,
+            "intent": "chat",
+            "context": "",
+            "web_context": "",
+            "error": None
+        }
+        
+        from ..services.chat_graph import chat_graph
+        final_ai_message = ""
+        
+        try:
+            async for event in chat_graph.astream_events(initial_state, version="v2"):
+                kind = event["event"]
+                tags = event.get("tags", [])
+                
+                # Stream LLM tokens from assistant
+                if kind == "on_chat_model_stream" and "assistant_llm" in tags:
+                    chunk = event["data"]["chunk"].content
+                    if chunk:
+                        final_ai_message += chunk
+                        yield f"data: {json.dumps({'chunk': chunk})}\n\n"
+                        
+                # Handle Campaign Gen complete response
+                elif kind == "on_chain_end" and event["name"] == "campaign_gen":
+                    output = event["data"].get("output", {})
+                    if "messages" in output and output["messages"]:
+                        msg_content = output["messages"][0].content
+                        final_ai_message += msg_content
+                        yield f"data: {json.dumps({'chunk': msg_content})}\n\n"
+                        
+        except Exception as e:
+            logger.error(f"Chat stream execution failed: {e}")
+            error_msg = "\n\n⚠️ Encountered an error while generating response."
+            final_ai_message += error_msg
+            yield f"data: {json.dumps({'chunk': error_msg})}\n\n"
+            
+        # 5. Save AI Message at the end
+        if final_ai_message:
+            supabase.table("chat_messages").insert({
+                "thread_id": thread_id,
+                "role": "ai",
+                "content": final_ai_message
+            }).execute()
+
+    return StreamingResponse(generate_response(), media_type="text/event-stream")
 
 
 @router.delete("/chat/threads/{thread_id}")

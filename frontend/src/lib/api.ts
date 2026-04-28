@@ -167,8 +167,8 @@ export async function sendChatMessage(params: {
     threadId?: string,
     provider?: string,
     useWebSearch?: boolean
-}): Promise<{ thread_id: string, response: string }> {
-    return fetchWithAuth('/v2/campaigns/chat', {
+}): Promise<Response> {
+    return fetchWithAuthRaw('/v2/campaigns/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
