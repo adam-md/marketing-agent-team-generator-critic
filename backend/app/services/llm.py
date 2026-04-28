@@ -12,12 +12,13 @@ def llm_factory(provider: str = None) -> BaseChatModel:
             model=settings.GROQ_MODEL,
             api_key=settings.GROQ_API_KEY,
             temperature=0.7,
+            max_retries=3,
         )
     return ChatGoogleGenerativeAI(
         model=settings.GEMINI_MODEL,
         google_api_key=settings.GEMINI_API_KEY,
         temperature=0.7,
-        max_retries=0,
+        max_retries=3,
     )
 
 def get_embeddings() -> GoogleGenerativeAIEmbeddings:

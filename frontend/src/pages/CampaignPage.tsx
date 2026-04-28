@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { generateCampaign } from '../lib/api'
+import { generateV2Batch } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
 
 export default function CampaignPage() {
@@ -21,9 +21,9 @@ export default function CampaignPage() {
         setLoading(true)
         notify('')
         try {
-            await generateCampaign(prompt, provider)
-            notify('Campaign generated successfully!')
-            setTimeout(() => navigate('/review'), 1500)
+            await generateV2Batch({ prompt, provider })
+            notify('Campaign generated successfully! Redirecting to review...')
+            setTimeout(() => navigate('/post-review'), 1500)
         } catch (err: any) {
             notify(err.message, true)
         }

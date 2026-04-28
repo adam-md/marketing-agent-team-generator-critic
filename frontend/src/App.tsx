@@ -8,6 +8,10 @@ import LoginPage from './pages/LoginPage'
 import ReviewPage from './pages/ReviewPage'
 import CampaignPage from './pages/CampaignPage'
 import KnowledgeBasePage from './pages/KnowledgeBasePage'
+import DashboardPage from './pages/DashboardPage'
+import ChatPage from './pages/ChatPage'
+import PostReviewPage from './pages/PostReviewPage'
+import ErrorBoundary from './components/ErrorBoundary'
 
 function Layout() {
     return (
@@ -30,11 +34,14 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-              <Route path="/review" element={<ReviewPage />} />
               <Route path="/campaigns" element={<CampaignPage />} />
               <Route path="/knowledge" element={<KnowledgeBasePage />} />
+              {/* ── New Phase 3 routes wrapped in error boundaries ── */}
+              <Route path="/dashboard" element={<ErrorBoundary fallbackLabel="Dashboard failed to load"><DashboardPage /></ErrorBoundary>} />
+              <Route path="/chat" element={<ErrorBoundary fallbackLabel="Chat failed to load"><ChatPage /></ErrorBoundary>} />
+              <Route path="/post-review" element={<ErrorBoundary fallbackLabel="Post Review failed to load"><PostReviewPage /></ErrorBoundary>} />
           </Route>
-          <Route path="*" element={<Navigate to="/review" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

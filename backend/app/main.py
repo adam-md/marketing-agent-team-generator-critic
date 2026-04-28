@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
-from .routers import campaigns, documents
+from .routers import campaigns, documents, v2_campaigns
 
 app = FastAPI()
 
@@ -15,6 +15,7 @@ app.add_middleware(
 
 app.include_router(campaigns.router)
 app.include_router(documents.router)
+app.include_router(v2_campaigns.router)
 
 @app.get("/")
 def read_root():
