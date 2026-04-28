@@ -63,33 +63,24 @@ async def router_node(state: ChatState) -> dict:
         
         extraction_prompt = (
             "You are a strict intent classifier for a marketing platform.\n"
-            "Classify user intent into one of two categories:\n"
-            "1. 'campaign': The user explicitly wants to generate, draft, write, or fix social media posts/campaigns (including follow-ups like 'try again' or 'do the rest').\n"
-            "2. 'chat': The user is asking a general question, seeking information, or just chatting.\n\n"
+            "Classify the user's intent into ONE of two categories: 'campaign' or 'chat'.\n\n"
             
-            "CRITICAL GUARDRAIL - READ CAREFULLY:\n"
-            "Do NOT route to 'campaign' just because the user mentions the words 'write', 'market' or 'marketing'.\n"
-            "If the user asks 'What are good marketing trends?' or 'Analyze this market', that is seeking information -> 'chat'.\n"
-            "ONLY route to 'campaign' if the user is asking you to actively CREATE, DRAFT, or EDIT content.\n\n"
+            "1. 'campaign': The user EXPLICITLY wants to generate, draft, or edit SOCIAL MEDIA POSTS "
+            "(e.g., LinkedIn posts, X/Twitter threads, Instagram captions, Facebook updates). "
+            "Examples: 'write a linkedin post about AI', 'create a campaign for our new feature', 'draft a tweet'.\n\n"
+            
+            "2. 'chat': The user wants to chat, ask questions, or generate general text that is NOT a social media campaign. "
+            "Examples: 'write me a poem', 'explain marketing concepts', 'write an email', 'give me a marketing strategy'.\n\n"
+            
+            "CRITICAL GUARDRAILS:\n"
+            "- If the user asks you to 'write' something (like a poem, an article, an email), route to 'chat' UNLESS they explicitly mention a social media platform or campaign.\n"
+            "- Do NOT route to 'campaign' just because the user mentions 'marketing' or 'write'.\n\n"
             
             "CONVERSATION CONTEXT:\n"
             f"{history_context}"
             f"CURRENT MESSAGE: \"{last_msg}\"\n\n"
             "Output ONLY the word 'campaign' or 'chat'."
         )
-                  
-        '''
-        extraction_prompt = (
-            "You are a sophisticated intent classifier for a marketing platform.\n"
-            "Classify user intent into one of two categories:\n"
-            "1. 'campaign': The user wants to generate, draft, write, or fix social media posts/campaigns (including follow-ups like 'try again' or 'do the rest').\n"
-            "2. 'chat': The user is asking a general question, seeking information, or just chatting.\n\n"
-            "CONVERSATION CONTEXT:\n"
-            f"{history_context}"
-            f"CURRENT MESSAGE: \"{last_msg}\"\n\n"
-            "Output ONLY the word 'campaign' or 'chat'."
-        )
-        '''
         
         resp = await llm.ainvoke([{"role": "user", "content": extraction_prompt}])
         intent = str(resp.content).strip().lower()
