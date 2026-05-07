@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { getV2Campaigns, updateV2Campaign, regenerateCampaign, deleteV2Campaign, V2Campaign } from '../lib/api'
+import { getV2Campaigns, updateV2Campaign, regenerateCampaign, deleteV2Campaign, V2Campaign, executeComposioPost } from '../lib/api'
 
 // ---------------------------------------------------------------------------
 // Types & constants
@@ -27,12 +27,14 @@ interface CardProps {
   onUpdate: (id: string, updates: { content?: string; status?: string }) => Promise<void>
   onRegenerate: (id: string) => Promise<void>
   onDelete: (id: string) => Promise<void>
+  onPost: (id: string, platform: string) => Promise<void>
 }
 
-function PostCard({ post, onUpdate, onRegenerate, onDelete }: CardProps) {
+function PostCard({ post, onUpdate, onRegenerate, onDelete, onPost }: CardProps) {
   const [content, setContent]         = useState(post.content)
   const [saving, setSaving]           = useState(false)
   const [regenerating, setRegenerating] = useState(false)
+  const [posting, setPosting] = useState(false)
   const [error, setError]             = useState('')
 
   const handleBlur = async () => {
@@ -49,6 +51,14 @@ function PostCard({ post, onUpdate, onRegenerate, onDelete }: CardProps) {
     try { await onRegenerate(post.task_id) }
     catch (e: any) { setError(e.message) }
     finally { setRegenerating(false) }
+  }
+
+  const handlePost = async () => {
+    setPosting(true)
+    setError('')
+    try { await onPost(post.task_id, post.platform) }
+    catch (e: any) { setError(e.message) }
+    finally { setPosting(false) }
   }
 
   return (
@@ -89,9 +99,22 @@ function PostCard({ post, onUpdate, onRegenerate, onDelete }: CardProps) {
         )}
         {post.status === 'approved' && (
           <button
-            onClick={() => onUpdate(post.task_id, { status: 'posted' })}
-            className="flex-1 bg-purple-600 text-white py-2.5 rounded-xl text-sm font-bold shadow-sm hover:bg-purple-700 transition-colors"
-          >Mark as Posted</button>
+            onClick={handlePost}
+            disabled={posting}
+            className="flex items-center justify-center gap-1.5 flex-1 bg-purple-600 text-white py-2.5 rounded-xl text-sm font-bold shadow-sm hover:bg-purple-700 disabled:opacity-60 transition-colors"
+          >
+            {posting ? (
+                <>
+                  <svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
+                  </svg>
+                  Posting…
+                </>
+              ) : (
+                <>Post to {post.platform}</>
+              )}
+          </button>
         )}
 
         {/* Regenerate — shown on pending & rejected */}
@@ -166,6 +189,14 @@ export default function PostReviewPage() {
     setPosts(prev => prev.filter(p => p.task_id !== id))
   }
 
+  const handleComposioPost = async (id: string, platform: string) => {
+    await executeComposioPost(id)
+    // Optimistic update
+    setPosts(prev => prev.map(p =>
+      p.task_id === id ? { ...p, status: 'posted' } : p
+    ))
+  }
+
   if (loading) {
     return (
       <div className="flex gap-6">
@@ -217,6 +248,7 @@ export default function PostReviewPage() {
                       onUpdate={handleUpdate}
                       onRegenerate={handleRegenerate}
                       onDelete={handleDelete}
+                      onPost={handleComposioPost}
                     />
                   ))
                 )}

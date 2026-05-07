@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { getV2Campaigns, V2Campaign } from '../lib/api'
+import { getV2Campaigns, V2Campaign, getComposioConnections, getComposioConnectionLink } from '../lib/api'
 
 interface Metric {
   label: string
@@ -36,13 +36,31 @@ export default function DashboardPage() {
   const [campaigns, setCampaigns] = useState<V2Campaign[]>([])
   const [loading, setLoading]     = useState(true)
   const [error, setError]         = useState('')
+  const [connections, setConnections] = useState<any[]>([])
 
   useEffect(() => {
     getV2Campaigns({ limit: 50 })
       .then(data => setCampaigns(Array.isArray(data) ? data : []))
-      .catch(e  => setError(e.message))
+      .catch(e => setError(e.message))
       .finally(() => setLoading(false))
+
+    getComposioConnections()
+      .then(setConnections)
+      .catch(console.error)
   }, [])
+
+  const handleConnect = async (app: string) => {
+    try {
+      const res = await getComposioConnectionLink(app)
+      if (res.url) {
+        window.open(res.url, '_blank')
+        // Optimistically reload connections after a delay, or user can refresh
+        setTimeout(() => getComposioConnections().then(setConnections), 15000)
+      }
+    } catch (e: any) {
+      alert("Failed to get connection link: " + e.message)
+    }
+  }
 
   const count = (status: string) => campaigns.filter(c => c.status === status).length
 
@@ -109,6 +127,39 @@ export default function DashboardPage() {
             })}
           </div>
         )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold text-gray-700 mb-4">Connected Integrations</h2>
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+          <p className="text-sm text-gray-500 mb-6">Connect your social accounts to enable direct posting from the review board.</p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {['LINKEDIN', 'TWITTER', 'FACEBOOK', 'INSTAGRAM'].map(app => {
+              const isConnected = connections.some(c => c.app === app && c.status === 'ACTIVE')
+              return (
+                <div key={app} className="border border-gray-100 rounded-xl p-4 flex flex-col items-center gap-3 hover:border-gray-200 transition-colors bg-gray-50/50">
+                  <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-xl">
+                    {app === 'LINKEDIN' ? '💼' : app === 'TWITTER' ? '𝕏' : app === 'FACEBOOK' ? '📘' : '📸'}
+                  </div>
+                  <span className="text-sm font-bold text-gray-700">{app}</span>
+                  
+                  {isConnected ? (
+                     <span className="px-3 py-1 bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-full flex items-center gap-1.5">
+                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Connected
+                     </span>
+                  ) : (
+                     <button
+                       onClick={() => handleConnect(app)}
+                       className="px-4 py-1.5 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition-colors shadow-sm"
+                     >
+                       Connect
+                     </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
       </section>
     </div>
   )

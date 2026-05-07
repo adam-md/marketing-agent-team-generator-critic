@@ -209,3 +209,23 @@ export async function fetchWithAuthRaw(url: string, options: RequestInit = {}): 
     headers.set('Authorization', `Bearer ${session.access_token}`)
     return fetch(`${API_BASE}${url}`, { ...options, headers })
 }
+
+// ---------------------------------------------------------------------------
+// Composio API
+// ---------------------------------------------------------------------------
+
+export async function getComposioConnectionLink(appName: string): Promise<{ url: string }> {
+    return fetchWithAuth(`/v2/composio/connect/${appName.toUpperCase()}`, { method: 'GET' })
+}
+
+export async function getComposioConnections(): Promise<Array<{ app: string, status: string, id: string }>> {
+    return fetchWithAuth('/v2/composio/connections', { method: 'GET' })
+}
+
+export async function executeComposioPost(taskId: string): Promise<{ status: string, result: any }> {
+    return fetchWithAuth('/v2/composio/post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: taskId }),
+    })
+}
