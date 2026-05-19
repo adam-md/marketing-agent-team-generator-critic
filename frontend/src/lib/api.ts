@@ -20,14 +20,14 @@ async function fetchWithAuth(url: string, options: RequestInit = {}) {
 export async function uploadPdf(file: File) {
     const formData = new FormData()
     formData.append("file", file)
-    return fetchWithAuth("/documents/upload", {
+    return fetchWithAuth("/api/documents/upload", {
         method: "POST",
         body: formData,
     })
 }
 
 export async function uploadUrl(url: string) {
-    return fetchWithAuth("/documents/url", {
+    return fetchWithAuth("/api/documents/url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url })
@@ -35,7 +35,7 @@ export async function uploadUrl(url: string) {
 }
 
 export async function generateCampaign(prompt: string, provider: string = "gemini") {
-    return fetchWithAuth("/campaigns/generate", {
+    return fetchWithAuth("/api/v1/campaigns/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, provider })
@@ -44,13 +44,13 @@ export async function generateCampaign(prompt: string, provider: string = "gemin
 
 export async function getCampaigns(status?: string) {
     const s = status ? `?status=${status}` : ""
-    return fetchWithAuth(`/campaigns${s}`, {
+    return fetchWithAuth(`/api/v1/campaigns${s}`, {
         method: "GET"
     })
 }
 
 export async function updatePost(id: string, updates: { content?: string, status?: string }) {
-    return fetchWithAuth(`/campaigns/${id}`, {
+    return fetchWithAuth(`/api/v1/campaigns/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates)
@@ -58,13 +58,13 @@ export async function updatePost(id: string, updates: { content?: string, status
 }
 
 export async function getDocuments() {
-    return fetchWithAuth(`/documents/list`, {
+    return fetchWithAuth(`/api/documents/list`, {
         method: "GET"
     })
 }
 
 export async function deleteDocument(title: string) {
-    return fetchWithAuth(`/documents/${encodeURIComponent(title)}`, {
+    return fetchWithAuth(`/api/documents/${encodeURIComponent(title)}`, {
         method: "DELETE"
     })
 }
@@ -91,7 +91,7 @@ export async function generateV2Campaign(payload: {
     provider?: string
     session_id?: string
 }): Promise<V2Campaign> {
-    return fetchWithAuth('/v2/campaigns/generate', {
+    return fetchWithAuth('/api/v2/campaigns/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -108,30 +108,30 @@ export async function getV2Campaigns(params?: {
     if (params?.platform) q.set('platform', params.platform)
     if (params?.limit)    q.set('limit', String(params.limit))
     const qs = q.toString() ? `?${q.toString()}` : ''
-    return fetchWithAuth(`/v2/campaigns${qs}`, { method: 'GET' })
+    return fetchWithAuth(`/api/v2/campaigns${qs}`, { method: 'GET' })
 }
 
 export async function getV2Campaign(taskId: string): Promise<V2Campaign> {
-    return fetchWithAuth(`/v2/campaigns/${taskId}`, { method: 'GET' })
+    return fetchWithAuth(`/api/v2/campaigns/${taskId}`, { method: 'GET' })
 }
 
 export async function updateV2Campaign(
     taskId: string,
     updates: { content?: string; status?: string }
 ): Promise<V2Campaign> {
-    return fetchWithAuth(`/v2/campaigns/${taskId}`, {
+    return fetchWithAuth(`/api/v2/campaigns/${taskId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
     })
 }
 
-export async function regenerateCampaign(taskId: string): Promise<V2Campaign> {
-    return fetchWithAuth(`/v2/campaigns/${taskId}/regenerate`, { method: 'POST' })
+export async function regenerateCampaign(taskId: string, provider: string = "groq"): Promise<V2Campaign> {
+    return fetchWithAuth(`/api/v2/campaigns/${taskId}/regenerate?provider=${provider}`, { method: 'POST' })
 }
 
 export async function deleteV2Campaign(taskId: string): Promise<{ status: string }> {
-    return fetchWithAuth(`/v2/campaigns/${taskId}`, { method: 'DELETE' })
+    return fetchWithAuth(`/api/v2/campaigns/${taskId}`, { method: 'DELETE' })
 }
 
 export async function generateV2Batch(params: {
@@ -139,7 +139,7 @@ export async function generateV2Batch(params: {
     provider?: string,
     platforms?: string[]
 }): Promise<V2Campaign[]> {
-    return fetchWithAuth('/v2/campaigns/batch', {
+    return fetchWithAuth('/api/v2/campaigns/batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
@@ -168,7 +168,7 @@ export async function sendChatMessage(params: {
     provider?: string,
     useWebSearch?: boolean
 }): Promise<{ thread_id: string, response: string }> {
-    return fetchWithAuth('/v2/campaigns/chat', {
+    return fetchWithAuth('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -181,21 +181,21 @@ export async function sendChatMessage(params: {
 }
 
 export async function getChatThreads(): Promise<ChatThread[]> {
-    return fetchWithAuth('/v2/campaigns/chat/threads', { method: 'GET' })
+    return fetchWithAuth('/api/chat/threads', { method: 'GET' })
 }
 
 export async function getChatMessages(threadId: string): Promise<ChatMessage[]> {
-    return fetchWithAuth(`/v2/campaigns/chat/messages/${threadId}`, { method: 'GET' })
+    return fetchWithAuth(`/api/chat/messages/${threadId}`, { method: 'GET' })
 }
 
 export async function deleteChatThread(threadId: string): Promise<{ status: string }> {
-    return fetchWithAuth(`/v2/campaigns/chat/threads/${threadId}`, { method: 'DELETE' })
+    return fetchWithAuth(`/api/chat/threads/${threadId}`, { method: 'DELETE' })
 }
 
 export async function uploadThreadFile(threadId: string, file: File): Promise<{ status: string }> {
     const formData = new FormData()
     formData.append('file', file)
-    return fetchWithAuth(`/v2/campaigns/chat/threads/${threadId}/upload`, {
+    return fetchWithAuth(`/api/chat/threads/${threadId}/upload`, {
         method: 'POST',
         body: formData,
     })
