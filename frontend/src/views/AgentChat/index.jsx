@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Card, Form, Button, Row, Col, Spinner, InputGroup, FormCheck } from 'react-bootstrap';
+import { Card, Form, Button, Row, Col, Spinner, InputGroup, FormCheck, Badge } from 'react-bootstrap';
 import { sendChatMessage, getChatThreads, getChatMessages, uploadThreadFile } from '../../lib/api';
 import { Send, Plus, User, Cpu, Paperclip, Globe, MessageSquare } from 'react-feather';
 import moment from 'moment';
@@ -13,6 +13,7 @@ import { useTheme } from '../../utils/theme-provider/theme-provider';
  * 2. Web Search integration for real-time information retrieval.
  * 3. File upload (PDF/TXT) for thread-based document indexing.
  * 4. Persistent conversation history.
+ * 5. Interactive live agent execution timeline console logs.
  */
 const AgentChat = () => {
     // --- State Management ---
@@ -26,6 +27,10 @@ const AgentChat = () => {
     const [uploading, setUploading] = useState(false);    // Loading state for file uploads
     const { theme } = useTheme();
     const isDark = theme === 'dark';
+
+    // Timeline Console State
+    const [chatLogs, setChatLogs] = useState([]);
+    const [activeChatStep, setActiveChatStep] = useState(0);
 
     // --- Refs ---
     const chatEndRef = useRef(null);   // Used to auto-scroll to the latest message
@@ -71,31 +76,96 @@ const AgentChat = () => {
         const newMsgs = [...messages, { role: 'human', content: currentMsg, created_at: new Date().toISOString() }];
         setMessages(newMsgs);
         setLoading(true);
+        setChatLogs(['[SYSTEM] Initializing agent thread session...']);
+        setActiveChatStep(1);
 
+        let apiResolved = false;
+        let apiError = null;
+        let apiResponse = null;
+
+        // 2. Call backend chat API in parallel
+        const apiPromise = sendChatMessage({
+            message: currentMsg,
+            threadId: activeThread,
+            provider,
+            useWebSearch
+        }).then(res => {
+            apiResponse = res;
+            apiResolved = true;
+        }).catch(err => {
+            apiError = err;
+            apiResolved = true;
+        });
+
+        // 3. Define logs based on whether Web Search is toggled
+        const chatSteps = [
+            { id: 1, label: 'Routing Intent Classifier', logs: [
+                'Analyzing intent classification matrix...',
+                'Context classification: Conversation Intent',
+                'Routing query to ChatGraph pipeline...'
+            ]},
+            { id: 2, label: 'RAG Context Retriever', logs: [
+                'Searching Supabase vector embeddings database...',
+                'Running cosine similarity calculation (threshold > 0.70)...',
+                'Retrieved matched document fragments from Vector Store...'
+            ]},
+            ...(useWebSearch ? [{ id: 3, label: 'Web Search Synthesis', logs: [
+                'Synthesizing Tavily smart web search query...',
+                'Executing fetch on public web indexes...',
+                'Distilling search results for context formulation...'
+            ]}] : []),
+            { id: 4, label: 'Prompt Construction Engine', logs: [
+                'Structuring prompt templates with vector metadata...',
+                'Attaching thread history state memory...'
+            ]},
+            { id: 5, label: 'Agent Response Synthesis', logs: [
+                'Synthesizing model generation tokens...',
+                'Applying platform markdown filters...'
+            ]}
+        ];
+
+        // 4. Animate the visual console steps
         try {
-            // 2. Call backend chat API
-            const res = await sendChatMessage({
-                message: currentMsg,
-                threadId: activeThread,
-                provider,
-                useWebSearch
-            });
+            for (let i = 0; i < chatSteps.length; i++) {
+                const step = chatSteps[i];
+                setActiveChatStep(step.id);
+                for (const log of step.logs) {
+                    setChatLogs(prev => [...prev, log]);
+                    // Auto-scroll the message area
+                    setTimeout(() => {
+                        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+                    }, 50);
+                    await new Promise(r => setTimeout(r, 400));
+                }
+                
+                // If it is the last step, wait for the actual API promise to finish!
+                if (i === chatSteps.length - 1) {
+                    setChatLogs(prev => [...prev, '⌛ Compiling final model output context...']);
+                    while (!apiResolved) {
+                        await new Promise(r => setTimeout(r, 300));
+                    }
+                }
+            }
 
-            // 3. If this was a new thread, update the active thread ID and reload sidebar
+            if (apiError) throw apiError;
+
+            // 5. If this was a new thread, update the active thread ID and reload sidebar
             if (!activeThread) {
-                setActiveThread(res.thread_id);
+                setActiveThread(apiResponse.thread_id);
                 loadThreads();
             }
 
-            // 4. Add AI response to the message list
-            setMessages([...newMsgs, { role: 'ai', content: res.response, created_at: new Date().toISOString() }]);
+            // 6. Add AI response to the message list
+            setMessages([...newMsgs, { role: 'ai', content: apiResponse.response, created_at: new Date().toISOString() }]);
         } catch (err) {
             console.error("Chat Error:", err);
             alert('Failed to send message. Please check your connection.');
-            // Optional: Rollback UI if send fails
             setMessages(prev => prev.filter(m => m.content !== currentMsg));
+        } finally {
+            setLoading(false);
+            setChatLogs([]);
+            setActiveChatStep(0);
         }
-        setLoading(false);
     };
 
     /** Handles file selection and upload to the current thread */
@@ -247,14 +317,64 @@ const AgentChat = () => {
                         ))
                     )}
 
-                    {/* Bot Typing Indicator */}
+                    {/* Bot Typing Indicator / Live Agentic Console */}
                     {loading && (
-                        <div className="d-flex justify-content-start">
-                            <div className="avatar avatar-sm rounded-circle me-2 bg-grey border text-primary d-flex align-items-center justify-content-center shadow-sm">
+                        <div className="d-flex justify-content-start animate__animated animate__fadeIn">
+                            <div className="avatar avatar-sm rounded-circle me-2 bg-white border text-primary d-flex align-items-center justify-content-center shadow-sm">
                                 <Cpu size={14} />
                             </div>
-                            <div className="p-3 bg-white border shadow-sm" style={{ borderRadius: '18px', borderBottomLeftRadius: '4px' }}>
-                                <div className="typing-indicator"><span></span><span></span><span></span></div>
+                            <div className="p-4 bg-dark text-light border border-secondary shadow-lg font-monospace" style={{ borderRadius: '18px', borderBottomLeftRadius: '4px', width: '550px', maxWidth: '100%' }}>
+                                <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
+                                    <div className="d-flex align-items-center gap-1">
+                                        <span className="d-inline-block rounded-circle bg-danger" style={{ width: 8, height: 8 }}></span>
+                                        <span className="d-inline-block rounded-circle bg-warning" style={{ width: 8, height: 8 }}></span>
+                                        <span className="d-inline-block rounded-circle bg-success" style={{ width: 8, height: 8 }}></span>
+                                        <span className="text-muted ms-1" style={{ fontSize: '0.75rem' }}>chat_agent_thinking.sh</span>
+                                    </div>
+                                    <Badge bg="warning" className="text-dark small" style={{ fontSize: '0.65rem' }}>Processing</Badge>
+                                </div>
+
+                                {/* Active Steps list */}
+                                <div className="mb-3" style={{ fontSize: '0.8rem' }}>
+                                    {[
+                                        { id: 1, label: 'Routing Intent Classifier' },
+                                        { id: 2, label: 'RAG Context Retriever' },
+                                        ...(useWebSearch ? [{ id: 3, label: 'Web Search Synthesis' }] : []),
+                                        { id: 4, label: 'Prompt Construction Engine' },
+                                        { id: 5, label: 'Agent Response Synthesis' }
+                                    ].map((step) => {
+                                        const isActive = activeChatStep === step.id;
+                                        const isCompleted = activeChatStep > step.id;
+                                        return (
+                                            <div key={step.id} className="d-flex align-items-center mb-1">
+                                                <span className="me-2" style={{ width: '12px', display: 'inline-block' }}>
+                                                    {isCompleted ? (
+                                                        <span className="text-success">✓</span>
+                                                    ) : isActive ? (
+                                                        <Spinner animation="grow" variant="warning" size="sm" style={{ width: '8px', height: '8px' }} />
+                                                    ) : (
+                                                        <span className="text-muted">○</span>
+                                                    )}
+                                                </span>
+                                                <span className={isActive ? 'text-warning fw-bold' : isCompleted ? 'text-success' : 'text-muted'}>
+                                                    {step.label}
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Logger Console box */}
+                                <div 
+                                    id="chat-console-box"
+                                    className="bg-black p-2 rounded border border-secondary text-success font-monospace" 
+                                    style={{ height: '110px', overflowY: 'auto', fontSize: '0.75rem', lineHeight: '1.4' }}
+                                >
+                                    {chatLogs.map((log, idx) => (
+                                        <div key={idx}>&gt; {log}</div>
+                                    ))}
+                                    <span className="text-warning pulsing-cursor">_</span>
+                                </div>
                             </div>
                         </div>
                     )}
@@ -316,11 +436,14 @@ const AgentChat = () => {
                 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
                 .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
                 
-                /* Custom Typing Animation dots */
-                .typing-indicator span { height: 4px; width: 4px; background: ${isDark ? '#A4BFC2' : '#999'}; display: inline-block; border-radius: 50%; margin: 0 1px; animation: bounce 1.3s infinite; }
-                .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
-                .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
-                @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
+                @keyframes blink {
+                    0%, 100% { opacity: 1; }
+                    50% { opacity: 0; }
+                }
+                .pulsing-cursor {
+                    display: inline-block;
+                    animation: blink 1s infinite;
+                }
             `}</style>
         </div>
     );

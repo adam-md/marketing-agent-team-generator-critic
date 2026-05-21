@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Button, Col, Container, Form, InputGroup, Row } from 'react-bootstrap';
-import { ExternalLink } from 'react-feather';
 import { Link } from 'react-router-dom';
 
 //Images
@@ -92,12 +91,6 @@ const Login = (props) => {
                                                 {loading ? "Logging in..." : "Login"}
                                             </Button>
                                             <p className="p-xs mt-2 text-center">New to Simplai? <Link to="#"><u>Create new account</u></Link></p>
-                                            <Link to="#" className="d-block extr-link text-center mt-4">
-                                                <span className="feather-icon">
-                                                    <ExternalLink />
-                                                </span>
-                                                <u className="text-muted">Send feedback to our help forum</u>
-                                            </Link>
                                         </Col>
                                     </Row>
                                 </Form>
@@ -107,7 +100,7 @@ const Login = (props) => {
                                 <Container fluid as="footer" className="footer">
                                     <Row>
                                         <div className="col-xl-8 text-center">
-                                            <p className="footer-text pb-0"><span className="copy-text">Marketing Agent © {new Date().getFullYear()} All rights reserved.</span> <a href="#some" target="_blank">Privacy Policy</a><span className="footer-link-sep">|</span><a href="#some" target="_blank">T&amp;C</a><span className="footer-link-sep">|</span><a href="#some" target="_blank">System Status</a></p>
+                                            <p className="footer-text pb-0"><span className="copy-text">Marketing Agent © {new Date().getFullYear()} All rights reserved.</span></p>
                                         </div>
                                     </Row>
                                 </Container>

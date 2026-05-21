@@ -252,12 +252,21 @@ async def regenerate_v2_campaign(task_id: str, provider: str = "groq", user=Depe
 
 @router.delete("/v2/campaigns/{task_id}", tags=["v2-campaigns"])
 def delete_v2_campaign(task_id: str, user=Depends(verify_token)):
+    print(f"DEBUG: [DELETE ENDPOINT] Entering delete_v2_campaign for task_id: {task_id}")
     supabase = get_supabase()
     try:
+        print(f"DEBUG: [DELETE ENDPOINT] Executing delete for user_id: {user.id}...")
         res = supabase.table("campaigns").delete().eq("task_id", task_id).eq("user_id", user.id).execute()
-        if not res.data: raise HTTPException(status_code=404, detail="Campaign not found.")
+        print(f"DEBUG: [DELETE ENDPOINT] Supabase execute finished. Data: {res.data}")
+        if not res.data:
+            print("DEBUG: [DELETE ENDPOINT] No row deleted (unauthorized or not found).")
+            raise HTTPException(status_code=404, detail="Campaign not found.")
         return {"status": "deleted", "task_id": task_id}
-    except Exception as exc: raise HTTPException(status_code=500, detail={"detail": str(exc), "error_code": "DB_ERROR"})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"DEBUG: [DELETE ENDPOINT] Exception during delete: {exc}")
+        raise HTTPException(status_code=500, detail={"detail": str(exc), "error_code": "DB_ERROR"})
 
 # ---------------------------------------------------------------------------
 # CHAT (RAG-ENABLED)

@@ -1,7 +1,5 @@
 import React from 'react';
 import { Col, Container, Row } from 'react-bootstrap';
-import { Link } from 'react-router-dom';
-
 const Footer = () => {
 
     return (
@@ -10,7 +8,7 @@ const Footer = () => {
                 <Row>
                     <Col xl={8} className="text-center">
                         <p className="footer-text pb-0">
-                            <span className="copy-text text-white opacity-55">Simplai © {new Date().getFullYear()} All rights reserved.</span><Link to="#" className="text-white opacity-55">Privacy Policy</Link><span className="footer-link-sep text-white opacity-55">|</span><Link to="#" className="text-white opacity-55">T&amp;C</Link><span className="footer-link-sep text-white opacity-55">|</span><Link to="#" className="text-white opacity-55">System Status</Link>
+                            <span className="copy-text text-white opacity-55">Simplai © {new Date().getFullYear()} All rights reserved.</span>
                         </p>
                     </Col>
                 </Row>
